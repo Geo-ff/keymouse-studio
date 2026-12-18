@@ -86,6 +86,7 @@ Open **定时** (Timed), choose **等待一段时间** (after a wait) or **指�
 | Global hotkeys | Emergency stop, start/stop recording, start/stop playback, clicker toggle, pause/resume, plus a hotkey per script — all work from any window |
 | Safety | Global emergency stop with best-effort release of held keys/buttons; pauses with a warning when the target window runs with higher privileges |
 | Tray & mini window | Closing the main window can minimize to the tray and keep running; an always-on-top mini window shows the current task with pause / stop / emergency stop |
+| System notifications | Switch off one kind (e.g. the clicker) and keep the rest, such as recording and playback; the app is also listed under Windows Settings → System → Notifications |
 | Auto-update | Checks for new versions after launch; the About page always shows what's new in the available version, and the first launch after updating shows what changed |
 
 **Not in the current version**: cloud sync, accounts, online script marketplace, macOS / Linux, image recognition / OCR, and similar.

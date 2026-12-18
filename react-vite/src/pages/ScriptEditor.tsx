@@ -179,7 +179,7 @@ export function ScriptEditor({
     if (wasPlayingRef.current && !stopAlertedRef.current && state.runState !== 'emergency') {
       stopAlertedRef.current = true;
       wasPlayingRef.current = false;
-      void showSystemAlert('回放', '回放已结束', script.name.trim() ? `脚本：${script.name.trim()}` : undefined);
+      void showSystemAlert('playback', '回放', '回放已结束', script.name.trim() ? `脚本：${script.name.trim()}` : undefined);
       return;
     }
     if (!isPlaying) wasPlayingRef.current = false;
@@ -405,7 +405,7 @@ export function ScriptEditor({
     );
     void playback({ ...script, actions: enabledActions }, options)
       .then(() => {
-        void showSystemAlert('回放', '回放已开始', script.name.trim() ? `脚本：${script.name.trim()}` : undefined);
+        void showSystemAlert('playback', '回放', '回放已开始', script.name.trim() ? `脚本：${script.name.trim()}` : undefined);
       })
       .catch(() => undefined);
   }, [actions, script, playback, loopMode, loopCount, loopDurationMin, loopDurationSec, speedMultiplier, settings]);
@@ -420,7 +420,7 @@ export function ScriptEditor({
     stopAlertedRef.current = true;
     void stopPlayback()
       .then(() => {
-        void showSystemAlert('回放', '回放已结束', script.name.trim() ? `脚本：${script.name.trim()}` : undefined);
+        void showSystemAlert('playback', '回放', '回放已结束', script.name.trim() ? `脚本：${script.name.trim()}` : undefined);
       })
       .catch(() => undefined);
   }, [stopPlayback, isPlaying, isPaused, script.name]);

@@ -103,7 +103,7 @@ export function TimedClick(qoderProps: Record<string, any>) {
           { ...script, actions: enabled },
           { ...buildPlaybackOptionsFromScript(script, settings), countdownMs: 0, startDelayMs: schedule.delayMs },
         );
-        void showSystemAlert('定时', '定时任务已开始', `将于 ${formatRunAt(schedule.runAt, startedAt)} 运行脚本「${script.name}」`);
+        void showSystemAlert('timed', '定时', '定时任务已开始', `将于 ${formatRunAt(schedule.runAt, startedAt)} 运行脚本「${script.name}」`);
       } catch {
         setForm(f => ({ ...f, scheduledAt: null }));
       } finally {
@@ -121,7 +121,7 @@ export function TimedClick(qoderProps: Record<string, any>) {
     try {
       await startTimedClick(result.config);
       const what = content === 'keyboard' ? `按下 ${formatKeySpecsLabel(form.keys)}` : '点击鼠标';
-      void showSystemAlert('定时', '定时任务已开始', `将于 ${formatRunAt(result.schedule.runAt, startedAt)} ${what}`);
+      void showSystemAlert('timed', '定时', '定时任务已开始', `将于 ${formatRunAt(result.schedule.runAt, startedAt)} ${what}`);
     } catch {
       setForm(f => ({ ...f, scheduledAt: null }));
     } finally {

@@ -4,10 +4,10 @@
    ========================================================================= */
 
 import { useEffect, useState } from 'react';
-import { Zap, Clock, Palette, Cpu, MousePointerClick, Play, Keyboard } from 'lucide-react';
+import { Zap, Clock, Palette, Cpu, MousePointerClick, Play, Keyboard, Bell } from 'lucide-react';
 import { useService } from '../hooks/useService';
 import { Toggle, Input, Select, Button } from '../components/ui';
-import type { AppSettings, CloseBehavior } from '../types';
+import type { AppSettings, CloseBehavior, NotificationCategory } from '../types';
 import {
   collectReservedHotkeys,
   eventToHotkey,
@@ -19,6 +19,13 @@ import {
 } from '../utils/hotkey';
 import { isMockModeAllowed } from '../utils/runtime';
 import { useToast } from '../providers/ToastProvider';
+import {
+  NOTIFICATION_CATEGORIES,
+  countEnabledCategories,
+  normalizeNotificationPrefs,
+  withNotificationCategory,
+} from '../utils/notificationPrefs';
+import { sendTestSystemAlert } from '../utils/systemAlert';
 
 interface SettingsProps {
   settings: AppSettings;
@@ -43,6 +50,23 @@ export function Settings({ settings, onUpdate, ...qoderProps }: SettingsProps & 
   useEffect(() => {
     void window.desktop?.getDesktopPrefs?.().then(prefs => setCloseBehavior(prefs.closeBehavior)).catch(() => undefined);
   }, []);
+  const notifications = normalizeNotificationPrefs(settings.notifications);
+  const enabledCategoryCount = countEnabledCategories(notifications);
+  const canOpenSystemNotificationSettings = typeof window !== 'undefined' && Boolean(window.desktop?.openNotificationSettings);
+  const setNotificationCategory = (category: NotificationCategory, enabled: boolean) => {
+    onUpdate({ notifications: withNotificationCategory(notifications, category, enabled) });
+  };
+  const testNotification = () => {
+    void sendTestSystemAlert().then(sent => {
+      if (sent) toast.info('已发送测试通知。没看到的话，请检查 Windows 通知设置和「专注助手 / 请勿打扰」');
+      else toast.error('系统通知不可用，请在 Windows 通知设置中允许 KeyMouse Studio 发送通知');
+    });
+  };
+  const openSystemNotificationSettings = () => {
+    void window.desktop?.openNotificationSettings?.()
+      .then(result => { if (!result.ok) toast.error('当前系统无法直接打开通知设置'); })
+      .catch(() => toast.error('无法打开系统通知设置'));
+  };
   const changeCloseBehavior = (value: CloseBehavior) => {
     setCloseBehavior(value);
     void window.desktop?.setDesktopPrefs?.({ closeBehavior: value })
@@ -226,6 +250,49 @@ export function Settings({ settings, onUpdate, ...qoderProps }: SettingsProps & 
               <option value="dark" data-qoder-id="qel-option-c4906e32" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-option-c4906e32&quot;,&quot;filePath&quot;:&quot;react-vite/src/pages/Settings.tsx&quot;,&quot;componentName&quot;:&quot;Settings&quot;,&quot;elementRole&quot;:&quot;option&quot;,&quot;loc&quot;:{&quot;line&quot;:102,&quot;column&quot;:15}}">深色</option>
             </Select>
           </div>
+        </div>
+      </div>
+
+      {/* 系统通知 */}
+      <div className="panel">
+        <div className="panel-header">
+          <span className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-xs)' }}>
+            <Bell size={14} /> 系统通知
+          </span>
+          <Button size="sm" variant="secondary" onClick={testNotification}>发送测试通知</Button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
+          <div className="field-row">
+            <label className="field-label" style={{ width: 140 }}>显示系统通知</label>
+            <Toggle
+              checked={notifications.enabled}
+              onChange={enabled => onUpdate({ notifications: { ...notifications, enabled } })}
+              label={notifications.enabled
+                ? `已开启（${enabledCategoryCount}/${NOTIFICATION_CATEGORIES.length} 类）`
+                : '已关闭，所有系统通知都不再弹出'}
+            />
+          </div>
+          {NOTIFICATION_CATEGORIES.map(category => (
+            <div className="field-row" key={category.id}>
+              <label className="field-label" style={{ width: 140, paddingLeft: 'var(--space-md)' }}>{category.label}</label>
+              <Toggle
+                checked={notifications.categories[category.id]}
+                disabled={!notifications.enabled}
+                onChange={enabled => setNotificationCategory(category.id, enabled)}
+                label={category.description}
+              />
+            </div>
+          ))}
+          <div className="text-sm text-tertiary" style={{ paddingLeft: 140, lineHeight: 1.6 }}>
+            {'关闭某一类后，这类操作不再弹出系统通知，应用内的提示照常显示。'
+              + '例如只关闭「连点器」，录制和脚本回放的通知会继续保留；「失败与警告」单独控制，方便在游戏里知道快捷键为什么没生效。'}
+            {canOpenSystemNotificationSettings && '也可以在 Windows「设置 → 系统 → 通知」里找到 KeyMouse Studio，调整横幅、提示音或整体关闭。'}
+          </div>
+          {canOpenSystemNotificationSettings && (
+            <div style={{ paddingLeft: 140 }}>
+              <Button size="sm" variant="ghost" onClick={openSystemNotificationSettings}>打开 Windows 通知设置</Button>
+            </div>
+          )}
         </div>
       </div>
 

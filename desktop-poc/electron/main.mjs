@@ -16,9 +16,11 @@ import {
 import {
   APP_DESCRIPTION,
   APP_TITLE,
+  APP_USER_MODEL_ID,
   GITHUB_OWNER,
   GITHUB_REPO,
   GITHUB_REPO_URL,
+  WINDOWS_NOTIFICATION_SETTINGS_URL,
 } from './constants.mjs'
 import {
   createSidecarUnavailableError,
@@ -54,6 +56,13 @@ let hotkeyFailureSignature = ''
 /** Set as soon as a real quit starts, so closing the window is no longer turned into "hide". */
 let appIsQuitting = false
 
+if (process.platform === 'win32') {
+  // Ties notifications to the installed shortcut, so Windows lists "KeyMouse Studio" under
+  // 设置 → 系统 → 通知 and the user can manage it there. An unpackaged dev run has no such
+  // shortcut; Electron's docs recommend the executable path there.
+  app.setAppUserModelId(app.isPackaged ? APP_USER_MODEL_ID : process.execPath)
+}
+
 // One instance only: with "close to tray" a second launch would start another engine and fight
 // over the global hotkeys. A second launch brings the existing window back instead.
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
@@ -82,6 +91,7 @@ const IPC_HANDLERS = [
   'connection:get',
   'theme:set',
   'notify:show',
+  'notify:openSettings',
   'app:getVersion',
   'app:getAboutInfo',
   'shell:openExternal',
@@ -215,6 +225,12 @@ function registerIpcHandlers() {
       timeoutType: 'default',
     })
     notification.show()
+    return { ok: true }
+  })
+  ipcMain.handle('notify:openSettings', async (event) => {
+    assertTrusted(event)
+    if (process.platform !== 'win32') return { ok: false, reason: 'unsupported' }
+    await shell.openExternal(WINDOWS_NOTIFICATION_SETTINGS_URL)
     return { ok: true }
   })
   ipcMain.handle('app:getVersion', (event) => {
