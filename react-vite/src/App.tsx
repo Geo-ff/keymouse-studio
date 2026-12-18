@@ -10,15 +10,13 @@ import { UpdateProgressBar } from './components/UpdateProgressBar';
 import { AlertDialog } from './components/ui';
 import {
   cacheReleaseNotes,
-  decideWhatsNew,
+  checkWhatsNewOnLaunch,
   dismissUpdateBanner,
-  getCachedReleaseNotes,
-  getLegacyLastRunVersion,
   hasSeenUpdateAnnouncement,
   isUpdateBannerDismissed,
   markUpdateAnnouncementSeen,
+  type WhatsNew,
 } from './utils/updateAnnouncement';
-import type { ReleaseNote } from './utils/releaseNotes';
 import { Dashboard } from './pages/Dashboard';
 import { AutoClicker } from './pages/AutoClicker';
 import { TimedClick } from './pages/TimedClick';
@@ -96,12 +94,14 @@ export default function App() {
   const [announceOpen, setAnnounceOpen] = useState(false);
   const [announceMode, setAnnounceMode] = useState<UpdateAnnouncementMode>('available');
   /** First launch after updating: what changed since the previously run version. */
-  const [whatsNew, setWhatsNew] = useState<{ version: string; previous: string; notes: ReleaseNote[] } | null>(null);
+  const [whatsNew, setWhatsNew] = useState<WhatsNew | null>(null);
   /**
    * At most one dialog per launch: 'checking' until the after-update check is done, then
    * 'whats-new' if it was shown (the 「发现新版本」 dialog then waits for the next launch).
    */
   const [launchPopup, setLaunchPopup] = useState<'checking' | 'whats-new' | 'none'>('checking');
+  /** The after-update check runs once per launch (React's dev StrictMode runs effects twice). */
+  const launchCheckStartedRef = useRef(false);
   const pendingHotkeyActions = useRef(new Set<string>());
   const autoAnnouncedVersionRef = useRef<string | null>(null);
   /** Latest options from ScriptEditor UI (loop/duration/speed); falls back to script.settings. */
@@ -471,32 +471,32 @@ export default function App() {
       if (s) setUpdateState(s);
     }).catch(() => undefined);
 
-    // First launch after an update: show what changed, once.
-    void (async () => {
-      try {
-        const desktop = window.desktop;
-        const version = (await desktop?.getAppVersion?.()) || null;
-        if (!desktop?.getDesktopPrefs || !desktop.setDesktopPrefs || !version) {
-          setLaunchPopup('none');
-          return;
+    // First launch after an update: show what changed, once (recorded as soon as it is shown).
+    if (!launchCheckStartedRef.current) {
+      launchCheckStartedRef.current = true;
+      void (async () => {
+        let shown = false;
+        try {
+          const desktop = window.desktop;
+          if (desktop?.getAppVersion && desktop.getDesktopPrefs && desktop.setDesktopPrefs) {
+            const notes = await checkWhatsNewOnLaunch({
+              getAppVersion: desktop.getAppVersion,
+              getDesktopPrefs: desktop.getDesktopPrefs,
+              setDesktopPrefs: desktop.setDesktopPrefs,
+            });
+            if (notes) {
+              setWhatsNew(notes);
+              setAnnounceMode('whats-new');
+              setAnnounceOpen(true);
+              shown = true;
+            }
+          }
+        } catch {
+          // Not critical: worst case the notes show on a later launch, or not at all.
         }
-        const prefs = await desktop.getDesktopPrefs();
-        const decision = decideWhatsNew(version, prefs.lastRunVersion ?? getLegacyLastRunVersion(), {
-          cachedNotes: getCachedReleaseNotes(version),
-        });
-        if (decision.show) {
-          setWhatsNew({ version, previous: decision.previous, notes: decision.notes });
-          setAnnounceMode('whats-new');
-          setAnnounceOpen(true);
-          setLaunchPopup('whats-new');
-          return;
-        }
-        if (decision.record) await desktop.setDesktopPrefs({ lastRunVersion: version });
-      } catch {
-        // Not critical: worst case the notes show on a later launch, or not at all.
-      }
-      setLaunchPopup('none');
-    })();
+        setLaunchPopup(shown ? 'whats-new' : 'none');
+      })();
+    }
 
     const offState = window.desktop?.onUpdateState?.((next) => {
       setUpdateState(next);
@@ -535,14 +535,10 @@ export default function App() {
   }, [updateState?.status, updateState?.version, updateState?.releaseNotes, launchPopup]);
 
   const closeAnnouncement = useCallback(() => {
-    if (announceMode === 'whats-new') {
-      // Shown once: record this version whichever way the dialog was closed.
-      if (whatsNew) void window.desktop?.setDesktopPrefs?.({ lastRunVersion: whatsNew.version }).catch(() => undefined);
-    } else {
-      markUpdateAnnouncementSeen(updateState?.version);
-    }
+    // 「已更新到」 was recorded when it opened; 「发现新版本」 is marked seen for its version.
+    if (announceMode === 'available') markUpdateAnnouncementSeen(updateState?.version);
     setAnnounceOpen(false);
-  }, [announceMode, whatsNew, updateState?.version]);
+  }, [announceMode, updateState?.version]);
 
   const handleCheckUpdate = useCallback(async () => {
     if (!window.desktop?.checkForUpdates) {

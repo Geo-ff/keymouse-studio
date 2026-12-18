@@ -15,6 +15,7 @@ files:
   - global-hotkeys.mjs
   - desktop-utils.mjs
   - desktop-shell.mjs
+  - desktop-prefs.mjs
   - package.json
   - assets/**
   - "!**/*.map"
