@@ -89,6 +89,7 @@ export function AutoClicker(qoderProps: Record<string, any>) {
     void startClicker(result.config)
       .then(() => {
         void showSystemAlert(
+          'clicker',
           '连点器',
           isKeyboard ? '键盘连点已开始' : '连点已开始',
           isKeyboard ? '正在按设定间隔发送按键' : '正在按设定间隔执行点击',

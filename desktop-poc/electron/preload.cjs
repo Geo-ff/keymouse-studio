@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('desktop', {
   getConnectionInfo: () => ipcRenderer.invoke('connection:get'),
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
   showNotification: (options) => ipcRenderer.invoke('notify:show', options),
+  openNotificationSettings: () => ipcRenderer.invoke('notify:openSettings'),
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
   getAboutInfo: () => ipcRenderer.invoke('app:getAboutInfo'),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),

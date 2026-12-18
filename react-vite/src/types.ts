@@ -285,6 +285,18 @@ export interface StateSnapshotEvent extends EventEnvelope<StateSnapshot> {
 
 export interface RecordingActionCapturedPayload { action: ScriptAction; actionCount: number; }
 
+/**
+ * What a system notification is about. Each kind can be switched off on its own in 设置 → 系统通知,
+ * e.g. silence the auto-clicker while keeping recording and playback notifications.
+ */
+export type NotificationCategory = 'clicker' | 'timed' | 'recording' | 'playback' | 'emergency' | 'warnings';
+
+export interface NotificationPrefs {
+  /** Master switch: when off, no system notification is shown at all. */
+  enabled: boolean;
+  categories: Record<NotificationCategory, boolean>;
+}
+
 export interface AppSettings {
   emergencyHotkey: string;
   recordStartHotkey: string;
@@ -305,6 +317,8 @@ export interface AppSettings {
   minRecordInterval: number;
   defaultSpeedMultiplier: number;
   defaultLoopTimes: number;
+  /** Which system notifications to show (kept on this machine only). */
+  notifications: NotificationPrefs;
 }
 
 export interface BackendSettings {
@@ -455,6 +469,8 @@ export interface DesktopApi {
   getConnectionInfo(): Promise<DesktopConnectionInfo>;
   setTheme?(theme: 'light' | 'dark' | 'system'): Promise<{ ok: boolean; dark: boolean }>;
   showNotification?(options: DesktopNotificationOptions): Promise<{ ok: boolean; reason?: string }>;
+  /** Open the operating system's notification settings (Windows: 设置 → 系统 → 通知). */
+  openNotificationSettings?(): Promise<{ ok: boolean; reason?: string }>;
   getAppVersion?(): Promise<string>;
   getAboutInfo?(): Promise<DesktopAboutInfo>;
   openExternal?(url: string): Promise<{ ok: boolean }>;
@@ -495,6 +511,18 @@ declare global {
   interface Window { desktop?: DesktopApi; }
 }
 
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  enabled: true,
+  categories: {
+    clicker: true,
+    timed: true,
+    recording: true,
+    playback: true,
+    emergency: true,
+    warnings: true,
+  },
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   emergencyHotkey: 'F12',
   recordStartHotkey: '',
@@ -512,6 +540,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   minRecordInterval: 50,
   defaultSpeedMultiplier: 1,
   defaultLoopTimes: 1,
+  notifications: DEFAULT_NOTIFICATION_PREFS,
 };
 
 export const INITIAL_SNAPSHOT: StateSnapshot = {

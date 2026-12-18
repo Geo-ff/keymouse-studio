@@ -167,11 +167,11 @@ export function Recording({ onNavigate, onActionsSaved, ...qoderProps }: Recordi
       setDisplayTime(0);
       const countdownMs = resolveCountdownMs(settings);
       if (countdownMs > 0) {
-        void showSystemAlert('录制', '倒计时开始', `${Math.round(countdownMs / 1000)} 秒后开始录制`);
+        void showSystemAlert('recording', '录制', '倒计时开始', `${Math.round(countdownMs / 1000)} 秒后开始录制`);
         await new Promise<void>(resolve => { window.setTimeout(resolve, countdownMs); });
       }
       await startRecording(buildRecordingConfig(settings, prefs));
-      void showSystemAlert('录制', '录制已开始', '正在记录键鼠操作');
+      void showSystemAlert('recording', '录制', '录制已开始', '正在记录键鼠操作');
     } finally {
       setPending(false);
     }
@@ -195,7 +195,7 @@ export function Recording({ onNavigate, onActionsSaved, ...qoderProps }: Recordi
       const wasActive = state.recordingState === 'recording' || state.recordingState === 'paused';
       await stopRecording();
       if (wasActive) {
-        void showSystemAlert('录制', '录制已结束', '可保存为脚本，或丢弃本次录制结果');
+        void showSystemAlert('recording', '录制', '录制已结束', '可保存为脚本，或丢弃本次录制结果');
       }
     } finally {
       setPending(false);
@@ -209,7 +209,7 @@ export function Recording({ onNavigate, onActionsSaved, ...qoderProps }: Recordi
       const wasActive = state.recordingState === 'recording' || state.recordingState === 'paused';
       const stopped = await stopRecording();
       if (wasActive) {
-        void showSystemAlert('录制', '录制已结束', '正在保存脚本');
+        void showSystemAlert('recording', '录制', '录制已结束', '正在保存脚本');
       }
       const result = await getRecordingResult(stopped.recordingResultId);
       await onActionsSaved(result.actions, scriptName.trim());

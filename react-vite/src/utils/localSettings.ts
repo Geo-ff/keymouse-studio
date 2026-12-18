@@ -1,10 +1,11 @@
 import type { AppSettings } from '../types';
+import { normalizeNotificationPrefs } from './notificationPrefs';
 
 /**
  * Settings that only the UI uses. The backend settings file does not store them, so they are
  * kept in this machine's local storage to survive restarts.
  */
-export const LOCAL_SETTING_KEYS = ['theme', 'recordMouseMove', 'minRecordInterval'] as const;
+export const LOCAL_SETTING_KEYS = ['theme', 'recordMouseMove', 'minRecordInterval', 'notifications'] as const;
 type LocalSettingKey = (typeof LOCAL_SETTING_KEYS)[number];
 export type LocalSettings = Pick<AppSettings, LocalSettingKey>;
 
@@ -31,6 +32,9 @@ export function loadLocalSettings(): Partial<LocalSettings> {
     const interval = parsed.minRecordInterval;
     if (typeof interval === 'number' && Number.isFinite(interval) && interval >= 10 && interval <= 1000) {
       result.minRecordInterval = Math.round(interval);
+    }
+    if (parsed.notifications && typeof parsed.notifications === 'object') {
+      result.notifications = normalizeNotificationPrefs(parsed.notifications);
     }
     return result;
   } catch {

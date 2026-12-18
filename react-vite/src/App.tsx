@@ -40,6 +40,8 @@ import type {
   Script,
   ScriptAction,
   AppSettings,
+  NotificationCategory,
+  OperationType,
 } from './types';
 import { ApiError } from './services/ApiClient';
 import { buildPlaybackOptionsFromScript } from './utils/playbackOptions';
@@ -49,6 +51,14 @@ import { usePageHotkeys } from './hooks/usePageHotkeys';
 import { activityLine } from './utils/activityStatus';
 
 const MOCK_SCRIPT_IDS = new Set(mockScripts.map(script => script.id));
+
+/** Pausing or resuming a task notifies under that task's own kind, so switching 连点器 off silences all of it. */
+const OPERATION_NOTIFICATION_CATEGORY: Record<OperationType, NotificationCategory> = {
+  clicker: 'clicker',
+  timed_click: 'timed',
+  recording: 'recording',
+  playback: 'playback',
+};
 
 function toErrorDetail(err: unknown): ErrorDetail {
   if (err instanceof ApiError) return err.detail;
@@ -109,7 +119,7 @@ export default function App() {
   const reportFailure = useCallback((title: string, err: unknown) => {
     const friendly = formatErrorForDisplay(toErrorDetail(err));
     toast.error(`${friendly.title}：${friendly.message}`);
-    void showSystemAlert(title, friendly.title, friendly.message);
+    void showSystemAlert('warnings', title, friendly.title, friendly.message);
   }, [toast]);
 
   /** Run a saved script (its own loop/speed settings); calling it again for that script stops it. */
@@ -120,7 +130,7 @@ export default function App() {
       if (liveState.snapshot.operationType === 'playback' && liveState.playbackScript?.id === scriptId) {
         try {
           await stopPlayback();
-          void showSystemAlert('回放', '回放已停止');
+          void showSystemAlert('playback', '回放', '回放已停止');
         } catch (err) {
           reportFailure('回放', err);
         }
@@ -128,7 +138,7 @@ export default function App() {
       }
       const message = '当前已有任务在运行，请先停止或急停后再运行脚本';
       toast.error(message);
-      if (viaHotkey) void showSystemAlert('回放', '无法运行脚本', message);
+      if (viaHotkey) void showSystemAlert('warnings', '回放', '无法运行脚本', message);
       return;
     }
     let script: Script;
@@ -142,14 +152,14 @@ export default function App() {
     if (enabled.length === 0) {
       const message = `脚本「${script.name}」没有可回放的动作`;
       toast.error(message);
-      if (viaHotkey) void showSystemAlert('回放', '无法运行脚本', message);
+      if (viaHotkey) void showSystemAlert('warnings', '回放', '无法运行脚本', message);
       return;
     }
     const options = buildPlaybackOptionsFromScript(script, settingsRef.current);
     try {
       // A hotkey is pressed from inside the target window, so start right away.
       await playback({ ...script, actions: enabled }, viaHotkey ? { ...options, countdownMs: 0 } : options);
-      void showSystemAlert('回放', '回放已开始', `脚本：${script.name}`);
+      void showSystemAlert('playback', '回放', '回放已开始', `脚本：${script.name}`);
     } catch (err) {
       reportFailure('回放', err);
     }
@@ -163,7 +173,7 @@ export default function App() {
       if (liveState.snapshot.operationType === 'clicker') {
         try {
           await stopClicker();
-          void showSystemAlert('连点器', '连点已停止');
+          void showSystemAlert('clicker', '连点器', '连点已停止');
         } catch (err) {
           reportFailure('连点器', err);
         }
@@ -171,18 +181,19 @@ export default function App() {
       }
       const message = '当前已有任务在运行，请先停止或急停后再启动连点器';
       toast.error(message);
-      void showSystemAlert('连点器', '无法启动连点器', message);
+      void showSystemAlert('warnings', '连点器', '无法启动连点器', message);
       return;
     }
     const result = buildClickerConfig(readClickerForm(), settingsRef.current, { countdownMs: 0 });
     if (!result.ok) {
       toast.error(`连点器无法启动：${result.error}`);
-      void showSystemAlert('连点器', '无法启动连点器', result.error);
+      void showSystemAlert('warnings', '连点器', '无法启动连点器', result.error);
       return;
     }
     try {
       await startClicker(result.config);
       void showSystemAlert(
+        'clicker',
         '连点器',
         result.config.inputType === 'keyboard' ? '键盘连点已开始' : '连点已开始',
         '再按一次快捷键停止',
@@ -198,7 +209,7 @@ export default function App() {
     const operation = live.snapshot.operationType;
     const refuse = (message: string) => {
       toast.info(message);
-      void showSystemAlert('暂停 / 继续', message);
+      void showSystemAlert('warnings', '暂停 / 继续', message);
     };
     if (!operation || live.runState === 'idle') {
       refuse('当前没有正在运行的任务');
@@ -214,13 +225,14 @@ export default function App() {
       recording: { label: '录制', pause: pauseRecording, resume: resumeRecording },
       playback: { label: '回放', pause: pausePlayback, resume: resumePlayback },
     }[operation];
+    const category = OPERATION_NOTIFICATION_CATEGORY[operation];
     try {
       if (live.runState === 'paused') {
         await controls.resume();
-        void showSystemAlert('暂停 / 继续', `${controls.label}已继续`);
+        void showSystemAlert(category, '暂停 / 继续', `${controls.label}已继续`);
       } else {
         await controls.pause();
-        void showSystemAlert('暂停 / 继续', `${controls.label}已暂停`, '再按一次快捷键继续');
+        void showSystemAlert(category, '暂停 / 继续', `${controls.label}已暂停`, '再按一次快捷键继续');
       }
     } catch (err) {
       reportFailure('暂停 / 继续', err);
@@ -239,7 +251,7 @@ export default function App() {
       else {
         await stopRecording();
         setPage('recording');
-        void showSystemAlert('录制', '录制已结束', '打开主窗口可保存或丢弃本次录制结果');
+        void showSystemAlert('recording', '录制', '录制已结束', '打开主窗口可保存或丢弃本次录制结果');
       }
     } catch (err) {
       reportFailure('停止', err);
@@ -263,7 +275,7 @@ export default function App() {
       title: '无法向当前窗口注入输入',
       description: error.message,
     });
-    void showSystemAlert('权限限制', '无法向当前窗口注入输入', error.message);
+    void showSystemAlert('warnings', '权限限制', '无法向当前窗口注入输入', error.message);
     clearError();
   }, [error, clearError]);
 
@@ -346,7 +358,7 @@ export default function App() {
       }
       if (actionId === 'emergency') {
         runOnce(() => emergencyStop()
-          .then(() => { void showSystemAlert('急停', '已紧急停止', '所有输入注入已中止'); })
+          .then(() => { void showSystemAlert('emergency', '急停', '已紧急停止', '所有输入注入已中止'); })
           .catch((err) => {
             const friendly = formatErrorForDisplay(toErrorDetail(err));
             toast.error(`${friendly.title}：${friendly.message}`);
@@ -360,7 +372,7 @@ export default function App() {
         }
         setPage('recording');
         runOnce(() => startRecording(buildRecordingConfig(liveSettings))
-          .then(() => { void showSystemAlert('录制', '录制已开始', '正在记录键鼠操作'); })
+          .then(() => { void showSystemAlert('recording', '录制', '录制已开始', '正在记录键鼠操作'); })
           .catch((err) => {
             const friendly = formatErrorForDisplay(toErrorDetail(err));
             toast.error(`${friendly.title}：${friendly.message}`);
@@ -370,7 +382,7 @@ export default function App() {
       if (actionId === 'recordStop') {
         if (liveState.snapshot.operationType !== 'recording') return;
         runOnce(() => stopRecording()
-          .then(() => { void showSystemAlert('录制', '录制已结束', '可保存为脚本，或丢弃本次录制结果'); })
+          .then(() => { void showSystemAlert('recording', '录制', '录制已结束', '可保存为脚本，或丢弃本次录制结果'); })
           .catch((err) => {
             const friendly = formatErrorForDisplay(toErrorDetail(err));
             toast.error(`${friendly.title}：${friendly.message}`);
@@ -381,7 +393,7 @@ export default function App() {
         // The user is usually inside another window, so explain problems via a system notification too.
         const refuse = (message: string) => {
           toast.error(message);
-          void showSystemAlert('回放', '无法开始回放', message);
+          void showSystemAlert('warnings', '回放', '无法开始回放', message);
         };
         const enabled = liveScript.actions.filter(a => a.enabled);
         if (enabled.length === 0) {
@@ -406,7 +418,7 @@ export default function App() {
         };
         setPage('script');
         runOnce(() => playback({ ...liveScript, actions: enabled }, options)
-          .then(() => { void showSystemAlert('回放', '回放已开始', liveScript.name.trim() ? `脚本：${liveScript.name.trim()}` : undefined); })
+          .then(() => { void showSystemAlert('playback', '回放', '回放已开始', liveScript.name.trim() ? `脚本：${liveScript.name.trim()}` : undefined); })
           .catch((err) => {
             const friendly = formatErrorForDisplay(toErrorDetail(err));
             toast.error(`${friendly.title}：${friendly.message}`);
@@ -417,7 +429,7 @@ export default function App() {
         if (liveState.snapshot.operationType !== 'playback' && liveState.runState === 'idle') return;
         runOnce(() => stopPlayback()
           .then(() => {
-            void showSystemAlert('回放', '回放已结束', liveScript.name.trim() ? `脚本：${liveScript.name.trim()}` : undefined);
+            void showSystemAlert('playback', '回放', '回放已结束', liveScript.name.trim() ? `脚本：${liveScript.name.trim()}` : undefined);
           })
           .catch((err) => {
             const friendly = formatErrorForDisplay(toErrorDetail(err));
