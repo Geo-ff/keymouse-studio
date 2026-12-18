@@ -111,7 +111,7 @@ jobs:
         shell: pwsh
         run: |
           $asarFiles = npx --no-install asar list "dist/win-unpacked/resources/app.asar"
-          foreach ($module in @("global-hotkeys.mjs", "desktop-shell.mjs", "desktop-utils.mjs")) {
+          foreach ($module in @("global-hotkeys.mjs", "desktop-shell.mjs", "desktop-utils.mjs", "desktop-prefs.mjs")) {
             if ($asarFiles -notcontains "\$module") {
               throw "app.asar is missing $module"
             }

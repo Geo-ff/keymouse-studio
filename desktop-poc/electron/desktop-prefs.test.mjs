@@ -109,5 +109,6 @@ test('the main process reads the prefs file before it creates the window', async
 
 test('the installer includes the prefs module', async () => {
   const builderConfig = await readFile(path.join(directory, 'electron-builder.yml'), 'utf8')
-  assert.match(builderConfig, /^\s+- desktop-prefs\.mjs$/m)
+  // \r?: the Windows release runner checks files out with CRLF line endings.
+  assert.match(builderConfig, /^\s+- desktop-prefs\.mjs\r?$/m)
 })

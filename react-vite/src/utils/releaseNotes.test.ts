@@ -25,8 +25,10 @@ const FEED_HTML = `<h2>1.0.3 更新内容</h2>
 describe('bundled notes', () => {
   it('ships every docs/release-notes file, newest first', () => {
     const versions = BUNDLED_RELEASE_NOTES.map(note => note.version);
+    expect(versions).toContain('1.1.1');
     expect(versions).toContain('1.1.0');
     expect(versions).toContain('1.0.3');
+    expect(versions.indexOf('1.1.1')).toBeLessThan(versions.indexOf('1.1.0'));
     expect(versions.indexOf('1.1.0')).toBeLessThan(versions.indexOf('1.0.3'));
   });
 

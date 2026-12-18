@@ -11,7 +11,7 @@ test('App User Model ID matches the appId the installer stamps on shortcuts', as
   // Otherwise Windows cannot match notifications to the shortcut, and the app is missing from
   // 设置 → 系统 → 通知.
   const builderConfig = await readFile(path.join(directory, 'electron-builder.yml'), 'utf8')
-  const builderAppId = builderConfig.match(/^appId:\s*(\S+)\s*$/m)?.[1]
+  const builderAppId = builderConfig.match(/^appId:[ \t]*(\S+)\s*$/m)?.[1]
   assert.equal(builderAppId, APP_USER_MODEL_ID)
 
   const packageJson = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'))
