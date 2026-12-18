@@ -35,6 +35,7 @@ import {
   handleMainWindowClose,
   handleMiniCommand,
   initDesktopShell,
+  loadDesktopPrefs,
   setDesktopPrefs,
   setShellStatus,
   showMainWindow,
@@ -458,6 +459,9 @@ app.whenReady().then(async () => {
       },
     })
     sidecarDetach = sidecar.detach ?? (() => {})
+    // Before the window: its page asks for these as soon as it loads (e.g. which version's
+    // 「已更新到」 was already shown), and closing the window reads the close behaviour.
+    await loadDesktopPrefs()
     await createWindow()
     await initDesktopShell({
       icon: taskbarIcon,

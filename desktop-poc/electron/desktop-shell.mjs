@@ -1,21 +1,14 @@
 import { app, BrowserWindow, dialog, Menu, nativeImage, Notification, screen, Tray } from 'electron'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import {
-  CLOSE_BEHAVIORS,
-  DEFAULT_DESKTOP_PREFS,
-  isVersionString,
-  normalizeDesktopPrefs,
-  positionOnScreen,
-  trayTooltip,
-} from './desktop-utils.mjs'
+import { CLOSE_BEHAVIORS, positionOnScreen, trayTooltip } from './desktop-utils.mjs'
+import { createDesktopPrefsStore } from './desktop-prefs.mjs'
 
 // Tray icon, "close to tray" behaviour and the always-on-top mini status window.
 
 const MINI_SIZE = Object.freeze({ width: 320, height: 132 })
 
 let options
-let prefs = normalizeDesktopPrefs(DEFAULT_DESKTOP_PREFS)
 let prefsPath
 let tray
 let miniWindow
@@ -27,24 +20,22 @@ function prefsFile() {
   return prefsPath
 }
 
-async function loadPrefs() {
-  try {
-    prefs = normalizeDesktopPrefs(JSON.parse(await readFile(prefsFile(), 'utf8')))
-  } catch {
-    prefs = normalizeDesktopPrefs(DEFAULT_DESKTOP_PREFS)
-  }
-}
-
-async function savePrefs() {
-  try {
+const prefsStore = createDesktopPrefsStore({
+  readText: () => readFile(prefsFile(), 'utf8'),
+  writeText: async (text) => {
     await mkdir(path.dirname(prefsFile()), { recursive: true })
-    await writeFile(prefsFile(), `${JSON.stringify(prefs, null, 2)}\n`, 'utf8')
-  } catch (error) {
-    console.error('failed to save desktop prefs', error)
-  }
+    await writeFile(prefsFile(), text, 'utf8')
+  },
+  onSaveError: (error) => console.error('failed to save desktop prefs', error),
+})
+
+/** Read the prefs file. Call before the main window is created; safe to call more than once. */
+export function loadDesktopPrefs() {
+  return prefsStore.load()
 }
 
-export function getDesktopPrefs() {
+export async function getDesktopPrefs() {
+  const prefs = await prefsStore.get()
   return {
     closeBehavior: prefs.closeBehavior,
     miniVisible: isMiniVisible(),
@@ -53,9 +44,7 @@ export function getDesktopPrefs() {
 }
 
 export async function setDesktopPrefs(update = {}) {
-  if (CLOSE_BEHAVIORS.includes(update.closeBehavior)) prefs.closeBehavior = update.closeBehavior
-  if (isVersionString(update.lastRunVersion)) prefs.lastRunVersion = update.lastRunVersion
-  await savePrefs()
+  await prefsStore.update(update)
   rebuildTrayMenu()
   return getDesktopPrefs()
 }
@@ -89,7 +78,7 @@ function rebuildTrayMenu() {
   const behaviorItem = (value, label) => ({
     label,
     type: 'radio',
-    checked: prefs.closeBehavior === value,
+    checked: prefsStore.current.closeBehavior === value,
     click: () => { void setDesktopPrefs({ closeBehavior: value }) },
   })
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -142,9 +131,9 @@ async function hideToTray(window) {
     app.quit()
     return
   }
-  if (!prefs.trayHintShown) {
-    prefs.trayHintShown = true
-    void savePrefs()
+  if (!prefsStore.current.trayHintShown) {
+    prefsStore.current.trayHintShown = true
+    void prefsStore.save()
     if (Notification.isSupported()) {
       new Notification({
         title: 'KeyMouse Studio 仍在运行',
@@ -158,11 +147,11 @@ async function hideToTray(window) {
 /** Call from the main window's "close" event while the app is not quitting. */
 export async function handleMainWindowClose(event, window) {
   event.preventDefault()
-  if (prefs.closeBehavior === 'tray') {
+  if (prefsStore.current.closeBehavior === 'tray') {
     await hideToTray(window)
     return
   }
-  if (prefs.closeBehavior === 'quit') {
+  if (prefsStore.current.closeBehavior === 'quit') {
     app.quit()
     return
   }
@@ -200,14 +189,14 @@ function rememberMiniPosition() {
   savePositionTimer = setTimeout(() => {
     if (!miniWindow || miniWindow.isDestroyed()) return
     const [x, y] = miniWindow.getPosition()
-    prefs.mini = { ...prefs.mini, x, y }
-    void savePrefs()
+    prefsStore.current.mini = { ...prefsStore.current.mini, x, y }
+    void prefsStore.save()
   }, 400)
 }
 
 function createMiniWindow() {
   const areas = screen.getAllDisplays().map((display) => display.workArea)
-  const position = positionOnScreen(prefs.mini, areas, MINI_SIZE) ?? defaultMiniPosition()
+  const position = positionOnScreen(prefsStore.current.mini, areas, MINI_SIZE) ?? defaultMiniPosition()
   const window = new BrowserWindow({
     ...MINI_SIZE,
     ...position,
@@ -250,8 +239,8 @@ export function toggleMiniWindow(force) {
   } else if (miniWindow && !miniWindow.isDestroyed()) {
     miniWindow.close()
   }
-  prefs.mini = { ...prefs.mini, visible: show }
-  void savePrefs()
+  prefsStore.current.mini = { ...prefsStore.current.mini, visible: show }
+  void prefsStore.save()
   rebuildTrayMenu()
   return show
 }
@@ -267,9 +256,9 @@ export function handleMiniCommand(command) {
 
 export async function initDesktopShell(shellOptions) {
   options = shellOptions
-  await loadPrefs()
+  await prefsStore.load()
   createTray()
-  if (prefs.mini.visible) toggleMiniWindow(true)
+  if (prefsStore.current.mini.visible) toggleMiniWindow(true)
 }
 
 export function destroyDesktopShell() {

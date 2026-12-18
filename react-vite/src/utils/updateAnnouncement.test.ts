@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cacheReleaseNotes,
+  checkWhatsNewOnLaunch,
   decideWhatsNew,
   dismissUpdateBanner,
   getCachedReleaseNotes,
-  getLegacyLastRunVersion,
+  getLocalLastRunVersion,
   hasSeenUpdateAnnouncement,
   isUpdateBannerDismissed,
   markUpdateAnnouncementSeen,
@@ -80,9 +81,9 @@ describe('before updating', () => {
   });
 
   it('reads the version older releases recorded', () => {
-    expect(getLegacyLastRunVersion()).toBeNull();
+    expect(getLocalLastRunVersion()).toBeNull();
     localStorage.setItem('kms:update:last-launched-version', '1.0.3');
-    expect(getLegacyLastRunVersion()).toBe('1.0.3');
+    expect(getLocalLastRunVersion()).toBe('1.0.3');
   });
 });
 
@@ -119,5 +120,85 @@ describe('decideWhatsNew', () => {
 
   it('still shows (with an empty list) when no notes are known', () => {
     expect(decideWhatsNew('1.3.0', '1.2.0', { notes: NOTES })).toEqual({ show: true, previous: '1.2.0', notes: [] });
+  });
+});
+
+describe('checkWhatsNewOnLaunch', () => {
+  beforeEach(() => {
+    installMemoryStorage();
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  /** The desktop app across launches: one prefs file, one running version at a time. */
+  function desktop(initial: { lastRunVersion?: string | null } = {}) {
+    const prefs = { ...initial };
+    let running = '1.1.0';
+    const bridge = {
+      getAppVersion: vi.fn(async () => running),
+      getDesktopPrefs: vi.fn(async () => ({ ...prefs })),
+      setDesktopPrefs: vi.fn(async (update: { lastRunVersion: string }) => {
+        Object.assign(prefs, update);
+        return { ...prefs };
+      }),
+    };
+    return {
+      bridge,
+      prefs,
+      run: (version: string) => { running = version; },
+      launch: () => checkWhatsNewOnLaunch(bridge),
+    };
+  }
+
+  it('shows the notes on the first launch after an update only', async () => {
+    const app = desktop({ lastRunVersion: '1.0.3' });
+    expect(await app.launch()).toMatchObject({ version: '1.1.0', previous: '1.0.3' });
+    expect(await app.launch()).toBeNull();
+    expect(await app.launch()).toBeNull();
+
+    app.run('1.2.0');
+    expect(await app.launch()).toMatchObject({ version: '1.2.0', previous: '1.1.0' });
+    expect(await app.launch()).toBeNull();
+  });
+
+  it('records the version as soon as the notes are shown, without waiting for the dialog to close', async () => {
+    const app = desktop({ lastRunVersion: '1.0.3' });
+    await app.launch();
+    expect(app.bridge.setDesktopPrefs).toHaveBeenCalledWith({ lastRunVersion: '1.1.0' });
+    expect(getLocalLastRunVersion()).toBe('1.1.0');
+  });
+
+  it('a stale 1.0.3 left in localStorage no longer brings the notes back', async () => {
+    // Reported bug: 1.0.3 left 1.0.3 in localStorage, and the desktop prefs looked empty at
+    // launch, so every launch looked like the first one after updating to 1.1.0.
+    localStorage.setItem('kms:update:last-launched-version', '1.0.3');
+    const app = desktop({});
+    app.bridge.setDesktopPrefs.mockRejectedValue(new Error('prefs unavailable'));
+
+    expect(await app.launch()).toMatchObject({ version: '1.1.0', previous: '1.0.3' });
+    expect(getLocalLastRunVersion()).toBe('1.1.0');
+    // The prefs still have no version, yet the next launch shows nothing.
+    expect(app.prefs.lastRunVersion).toBeUndefined();
+    expect(await app.launch()).toBeNull();
+  });
+
+  it('prefers the desktop prefs over the localStorage copy', async () => {
+    localStorage.setItem('kms:update:last-launched-version', '1.0.3');
+    expect(await desktop({ lastRunVersion: '1.1.0' }).launch()).toBeNull();
+  });
+
+  it('records a fresh install without showing anything', async () => {
+    const app = desktop({});
+    expect(await app.launch()).toBeNull();
+    expect(app.prefs.lastRunVersion).toBe('1.1.0');
+    expect(getLocalLastRunVersion()).toBe('1.1.0');
+  });
+
+  it('writes nothing when the version did not change', async () => {
+    const app = desktop({ lastRunVersion: '1.1.0' });
+    expect(await app.launch()).toBeNull();
+    expect(app.bridge.setDesktopPrefs).not.toHaveBeenCalled();
   });
 });
